@@ -121,6 +121,15 @@ dialog hr{border:none;border-top:1px solid var(--line);margin:16px 0}
 .tile .tp{font-size:8px;color:var(--sub);line-height:1.15}
 .tl-row{display:flex;gap:10px;padding:10px 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;margin-bottom:6px;font-size:15px;cursor:pointer;align-items:baseline}
 .tl-d{flex:0 0 5.4em;color:var(--sub);font-size:13px}
+.trip-d{font-weight:700;margin:12px 8px 4px;font-size:14px}
+.ti-row{display:flex;gap:10px;padding:6px 8px;border-bottom:1px solid var(--line);font-size:14px;align-items:baseline}
+.ti-t{flex:0 0 3.4em;color:var(--sub);font-variant-numeric:tabular-nums}
+.ti-x{flex:1;min-width:0}
+.tedit{margin:10px 8px 4px}
+.mini{border:1px solid var(--line);background:var(--card);color:var(--ac);border-radius:8px;padding:5px 10px;font-size:13px;cursor:pointer}
+.tday{border:1px solid var(--line);border-radius:12px;padding:10px;margin:10px 0}
+dialog input[type=date],dialog textarea{display:block;width:100%;padding:11px;margin:8px 0;border-radius:10px;border:1px solid var(--line);background:var(--card);color:var(--tx);font-size:14px}
+dialog textarea{resize:vertical}
 .p-line .v2{margin-left:auto;font-weight:700;white-space:nowrap}
 .sum-h{font-weight:700;margin:10px 0 4px;font-size:13px;color:var(--sub)}
 </style>
@@ -139,6 +148,7 @@ dialog hr{border:none;border-top:1px solid var(--line);margin:16px 0}
     <button class="tab" data-tab="genre">ジャンル別</button>
     <button class="tab" data-tab="sandai">日本三大○○</button>
     <button class="tab" data-tab="kiroku">記録</button>
+    <button class="tab" data-tab="trip">旅程</button>
     <button class="tab" data-tab="prog">進捗</button>
   </nav>
 </header>
@@ -174,6 +184,17 @@ dialog hr{border:none;border-top:1px solid var(--line);margin:16px 0}
   <hr>
   <button class="btn danger" id="rst">🗑 すべての記録を消す</button>
   <button class="btn" id="cls">閉じる</button>
+</dialog>
+
+<dialog id="tdlg">
+  <h3>🗓 旅程</h3>
+  <p>1日に1ブロック、1行に1件「時刻 内容」で入力します。</p>
+  <input type="text" id="ttitle" placeholder="旅の名前（例：山形旅行）" autocomplete="off">
+  <div id="tdays"></div>
+  <button class="btn" id="tdayadd">＋ 日を追加</button>
+  <button class="btn pri" id="tsave">保存する</button>
+  <button class="btn danger" id="tdel">この旅程を削除</button>
+  <button class="btn" id="tcls">閉じる</button>
 </dialog>
 
 <script>
@@ -1394,7 +1415,7 @@ function mergeCustom(){
 mergeCustom();
 const METAKEY='tabiroku.meta';
 let META={ts:0};try{Object.assign(META,JSON.parse(localStorage.getItem(METAKEY)||'{}'))}catch(e){}
-function stateStr(){return JSON.stringify({r:S.rec,c:(S.set&&S.set.custom)||[]})}
+function stateStr(){return JSON.stringify({r:S.rec,c:(S.set&&S.set.custom)||[],t:(S.set&&S.set.trips)||[]})}
 let lastRecStr=stateStr();
 function stamp(){META.ts=Date.now();try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}}
 let SAVEFAIL=false;
@@ -1452,8 +1473,8 @@ function rowHTML(sp,ctx,dis){
 <button class="ic star" data-act="star" aria-label="行きたい">☆</button>
 <button class="ic" data-act="memo" aria-label="メモ">✎</button>
 <div class="memo"${open?'':' hidden'}>
-<div class="crafts"><span class="clab">乗ったもの</span><button type="button" class="kbtn" data-act="craft" data-c="canoe">🛶 カヌー</button><button type="button" class="kbtn" data-act="craft" data-c="kayak">🛶 カヤック</button><button type="button" class="kbtn" data-act="craft" data-c="boat">🚣 ボート</button></div>
-<div class="crafts"><span class="clab">御朱印</span><button type="button" class="kbtn" data-act="goshuin">📿 御朱印をもらった</button></div>
+${(sp.k||craftsOf(sp.id).length)?`<div class="crafts"><span class="clab">乗ったもの</span><button type="button" class="kbtn" data-act="craft" data-c="canoe">🛶 カヌー</button><button type="button" class="kbtn" data-act="craft" data-c="kayak">🛶 カヤック</button><button type="button" class="kbtn" data-act="craft" data-c="boat">🚣 ボート</button></div>`:''}
+${(sp.g==='h'||goshuinOf(sp.id))?`<div class="crafts"><span class="clab">御朱印</span><button type="button" class="kbtn" data-act="goshuin">📿 御朱印をもらった</button></div>`:''}
 <div class="visits"></div>
 <label>訪問日 <input type="date" class="vdate"><button type="button" class="vadd" data-act="vadd">追加</button></label>
 <textarea data-f="m" rows="2" placeholder="メモ（感想・おすすめ・次回やりたいこと）"></textarea>
@@ -1597,7 +1618,7 @@ function renderProg(){
 }
 function renderBar(){
   const t=S.set.tab,b=$('#bar');
-  if(t==='prog'||t==='kiroku'){b.innerHTML='';return}
+  if(t==='prog'||t==='kiroku'||t==='trip'){b.innerHTML='';return}
   let h=`<input type="search" id="q" placeholder="${t==='sandai'?'三大○○・スポット名で検索':'スポット・県名・メモで検索'}" value="${esc(V.q)}">`;
   h+=`<button class="chip${V.unv?' on':''}" data-f="unv">未訪問のみ</button>`;
   h+=`<button class="chip${V.want?' on':''}" data-f="want">★行きたいのみ</button>`;
@@ -1615,7 +1636,7 @@ function renderBar(){
 }
 function renderList(){
   const t=S.set.tab;
-  if(t==='pref')renderPref();else if(t==='genre')renderGenre();else if(t==='sandai')renderSandai();else if(t==='kiroku')renderKiroku();else renderProg();
+  if(t==='pref')renderPref();else if(t==='genre')renderGenre();else if(t==='sandai')renderSandai();else if(t==='kiroku')renderKiroku();else if(t==='trip')renderTrip();else renderProg();
   refreshAll();
 }
 function setCnt(c,n,t){
@@ -1715,13 +1736,90 @@ $('#bar').addEventListener('click',e=>{
 $('#bar').addEventListener('change',e=>{if(e.target.id==='sen'){V.sen=e.target.value;renderList()}});
 document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>setTab(b.dataset.tab)));
 
+// ---------- 旅程 ----------
+const TRIP_SEED={id:'trip-yamagata-2026',title:'山形旅行（蔵王・米沢）',days:[
+ {d:'2026-12-06',items:[['08:10','伊丹発 JAL2233'],['09:25','山形空港着'],['10:00','レンタカーで空港発'],['10:20','道の駅寒河江チェリーランド（〜10:50）'],['11:05','一寸亭本店（河北町谷地）肉そば生そばセットを購入のみ'],['12:25','古口港着（受付は12:30まで）'],['12:50','最上川舟下り（山形和牛ステーキ弁当＋芋煮鍋）'],['13:50','草薙着 → バスで古口へ（14:10）'],['16:15','百目鬼温泉（〜17:00）'],['17:45','ハモンド チェックイン（湯めぐりの申込）'],['18:05','湯めぐり：吉田屋か名湯舎創（〜18:40）'],['19:00','夕食「桃園」（ZAOセンタープラザ1F・予約済み）'],['20:30','夕食後：川原湯・おみやげセンターまるしち（任意）']]},
+ {d:'2026-12-07',items:[['06:00','ハモンド露天風呂（任意）'],['07:00','蔵王を出発'],['08:00','烏帽子山八幡宮（赤湯、〜09:05・御朱印は9:00から）'],['09:15','烏帽子の湯（〜09:45）'],['10:15','上杉神社（米沢、〜10:55）'],['11:30','登起波分店「登」米沢牛 牛づくし（予約済み、〜12:20）'],['12:55','熊野大社（南陽、〜13:25）'],['13:40','熊野大社を出発（最終ライン）'],['14:35','山形空港着（2階売店でお土産）'],['14:45','レンタカー返却（締切15:00）'],['15:30','山形発 JAL2236'],['16:50','伊丹着']]}
+]};
+function ensureTrips(){
+  if(!Array.isArray(S.set.trips)){S.set.trips=[JSON.parse(JSON.stringify(TRIP_SEED))];OPEN.add('t:'+TRIP_SEED.id);save()}
+  return S.set.trips;
+}
+function fmtDay(d){
+  if(!d)return '日付未設定';
+  const p=d.split('-');const dt=new Date(+p[0],+p[1]-1,+p[2]);
+  return (+p[1])+'/'+(+p[2])+'（'+'日月火水木金土'[dt.getDay()]+'）';
+}
+function renderTrip(){
+  const trips=ensureTrips();
+  let h=XBAR+'<button class="btn pri" data-tact="add" style="margin:0 0 10px">＋ 旅程を追加</button>';
+  if(!trips.length)h+='<p class="empty">旅程はまだ登録されていません</p>';
+  for(const tr of trips){
+    const key='t:'+tr.id,ds=tr.days||[];
+    let rng='';
+    if(ds.length&&ds[0].d){rng=fmtDay(ds[0].d);if(ds.length>1&&ds[ds.length-1].d)rng+=' 〜 '+fmtDay(ds[ds.length-1].d)}
+    h+='<section class="card'+(OPEN.has(key)?' open':'')+'" data-key="'+key+'"><button class="hd" data-act="tog"><span class="pn">'+esc(tr.title||'無題の旅')+'</span><span class="cnt">'+esc(rng)+'</span><span style="flex:1"></span><span class="car">▾</span></button><div class="bd">';
+    for(const dy of ds){
+      h+='<div class="trip-d">📅 '+esc(fmtDay(dy.d))+'</div>';
+      for(const it of (dy.items||[]))h+='<div class="ti-row"><span class="ti-t">'+esc(it[0]||'')+'</span><span class="ti-x">'+esc(it[1]||'')+'</span></div>';
+    }
+    h+='<button class="btn tedit" data-tact="edit" data-id="'+esc(tr.id)+'">✏️ 編集</button></div></section>';
+  }
+  $('#app').innerHTML=h;
+}
+let TED=null;
+const tdlg=$('#tdlg');
+function dayBlock(dy){
+  const lines=((dy&&dy.items)||[]).map(it=>((it[0]?it[0]+' ':'')+(it[1]||''))).join('\n');
+  return '<div class="tday"><input type="date" class="tdate" value="'+esc((dy&&dy.d)||'')+'"><textarea class="tlines" rows="7" placeholder="1行に1件「時刻 内容」&#10;例）09:00 空港着">'+esc(lines)+'</textarea><button type="button" class="mini" data-tact="daydel">この日を削除</button></div>';
+}
+function openTrip(id){
+  const trips=ensureTrips();TED=id;
+  const tr=id==='new'?{title:'',days:[{d:'',items:[]}]}:trips.find(t=>t.id===id);
+  if(!tr)return;
+  $('#ttitle').value=tr.title||'';
+  $('#tdays').innerHTML=(tr.days&&tr.days.length?tr.days:[{d:'',items:[]}]).map(dayBlock).join('');
+  $('#tdel').style.display=id==='new'?'none':'';
+  tdlg.showModal();
+}
+$('#app').addEventListener('click',e=>{
+  const b=e.target.closest('[data-tact]');if(!b)return;
+  if(b.dataset.tact==='add')openTrip('new');
+  else if(b.dataset.tact==='edit')openTrip(b.dataset.id);
+});
+tdlg.addEventListener('click',e=>{
+  const b=e.target.closest('[data-tact]');
+  if(b&&b.dataset.tact==='daydel')b.closest('.tday').remove();
+});
+$('#tdayadd').onclick=()=>{$('#tdays').insertAdjacentHTML('beforeend',dayBlock(null))};
+$('#tcls').onclick=()=>tdlg.close();
+$('#tdel').onclick=()=>{
+  if(!TED||TED==='new')return;
+  if(!confirm('この旅程を削除しますか？'))return;
+  S.set.trips=ensureTrips().filter(t=>t.id!==TED);
+  save();tdlg.close();renderList();
+};
+$('#tsave').onclick=()=>{
+  const title=$('#ttitle').value.trim(),days=[];
+  document.querySelectorAll('#tdays .tday').forEach(bl=>{
+    const d=bl.querySelector('.tdate').value;
+    const items=bl.querySelector('.tlines').value.split('\n').map(s=>s.trim()).filter(Boolean).map(s=>{const m=s.match(/^(\d{1,2}:\d{2})\s*(.*)$/);return m?[m[1],m[2]]:['',s]});
+    if(d||items.length)days.push({d,items});
+  });
+  if(!title&&!days.length){alert('タイトルか旅程を入力してください');return}
+  const trips=ensureTrips();
+  if(TED==='new'){const nt={id:'trip-'+Date.now().toString(36),title:title||'無題の旅',days};trips.push(nt);OPEN.add('t:'+nt.id)}
+  else{const tr=trips.find(t=>t.id===TED);if(tr){tr.title=title;tr.days=days}}
+  save();tdlg.close();renderList();
+};
+
 // ---------- データ管理 ----------
 const dlg=$('#dlg');
 $('#menuBtn').onclick=()=>dlg.showModal();
 $('#cls').onclick=()=>dlg.close();
 $('#exp').onclick=()=>{
   const d=new Date(),p=n=>String(n).padStart(2,'0');
-  const blob=new Blob([JSON.stringify({app:'tabiroku',v:1,exported:d.toISOString(),rec:S.rec,custom:(S.set&&S.set.custom)||[]},null,1)],{type:'application/json'});
+  const blob=new Blob([JSON.stringify({app:'tabiroku',v:1,exported:d.toISOString(),rec:S.rec,custom:(S.set&&S.set.custom)||[],trips:(S.set&&S.set.trips)||[]},null,1)],{type:'application/json'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);
   a.download=`tabiroku-${d.getFullYear()}${p(d.getMonth()+1)}${p(d.getDate())}.json`;
   document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
@@ -1735,7 +1833,7 @@ $('#file').onchange=e=>{
       const j=JSON.parse(rd.result);
       if(!j||typeof j.rec!=='object')throw 0;
       if(!confirm('現在の記録を、読み込んだデータで置き換えます。よろしいですか？'))return;
-      S.rec=j.rec;if(Array.isArray(j.custom))S.set.custom=j.custom;save();location.reload();
+      S.rec=j.rec;if(Array.isArray(j.custom))S.set.custom=j.custom;if(Array.isArray(j.trips))S.set.trips=j.trips;save();location.reload();
     }catch(err){alert('読み込めませんでした。書き出したJSONファイルを選んでください。')}
   };
   rd.readAsText(f);e.target.value='';
@@ -1841,11 +1939,11 @@ $('#csave').onclick=()=>{
   else setCst('同期をオフにしました');
 };
 
-setTab(['pref','genre','sandai','kiroku','prog'].includes(S.set.tab)?S.set.tab:'pref');
+setTab(['pref','genre','sandai','kiroku','trip','prog'].includes(S.set.tab)?S.set.tab:'pref');
 cloudSync();
 
 // ---------- 版チェック（新しい版が出たら自動で読み直す） ----------
-const APPVER='20261128-batch1';
+const APPVER='20261203-trip1';
 (async()=>{try{const t=await(await fetch('version.txt',{cache:'no-store'})).text();const v=t.trim();if(v&&v!==APPVER&&sessionStorage.getItem('tabiroku.vc')!==v){sessionStorage.setItem('tabiroku.vc',v);location.reload()}}catch(e){}})();
 </script>
 </body>
