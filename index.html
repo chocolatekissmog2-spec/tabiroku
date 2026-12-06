@@ -102,6 +102,10 @@ dialog input[type=text],dialog select{display:block;width:100%;padding:11px;marg
 .crow button{flex:none;border:1px solid var(--line);background:var(--card);color:var(--ac);border-radius:8px;padding:5px 10px;font-size:13px}
 dialog hr{border:none;border-top:1px solid var(--line);margin:16px 0}
 .cst{font-size:12px;color:var(--sub);min-height:1em}
+.syncst{font-size:12px;color:var(--sub);padding:8px 2px 0;min-height:1.2em}
+.syncst:empty{display:none}
+.chip.clear{border-color:var(--ac);color:var(--ac);background:var(--ac2);font-weight:700}
+.fcount{font-size:12px;color:var(--sub);align-self:center}
 .btn.pri{background:var(--ac);border-color:var(--ac);color:#fff}
 .btn.danger{color:var(--ac)}
 .ic.star.won{color:var(--dis)}
@@ -153,6 +157,7 @@ dialog textarea{resize:vertical}
   </nav>
 </header>
 <main>
+  <div id="syncst" class="syncst"></div>
   <div id="warn" hidden>⚠ 保存に失敗しています。このまま閉じると記録が失われることがあります。メニュー（⚙）から書き出してバックアップしてください。</div>
   <div id="bar" class="bar-f"></div>
   <div id="app"></div>
@@ -1415,12 +1420,23 @@ function mergeCustom(){
 mergeCustom();
 const METAKEY='tabiroku.meta';
 let META={ts:0};try{Object.assign(META,JSON.parse(localStorage.getItem(METAKEY)||'{}'))}catch(e){}
-function stateStr(){return JSON.stringify({r:S.rec,c:(S.set&&S.set.custom)||[],t:(S.set&&S.set.trips)||[]})}
+function stateStr(){return JSON.stringify({r:S.rec,c:(S.set&&S.set.custom)||[],t:(S.set&&S.set.trips)||[],tb:(S.set&&S.set.tomb)||{}})}
 let lastRecStr=stateStr();
 function stamp(){META.ts=Date.now();try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}}
 let SAVEFAIL=false;
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));SAVEFAIL=false}catch(e){SAVEFAIL=true;$('#warn').hidden=false}
-  const rs=stateStr();if(rs!==lastRecStr){lastRecStr=rs;stamp();cloudPush()}}
+function save(){
+  const now=Date.now();
+  if(!S.set.tomb)S.set.tomb={};
+  let prevR={};try{prevR=(JSON.parse(lastRecStr)||{}).r||{}}catch(e){}
+  for(const id in S.rec){
+    const cur=Object.assign({},S.rec[id]);delete cur.u;
+    const old=prevR[id]?Object.assign({},prevR[id]):null;if(old)delete old.u;
+    if(JSON.stringify(cur)!==JSON.stringify(old)){S.rec[id].u=now;if(S.set.tomb[id])delete S.set.tomb[id]}
+  }
+  for(const id in prevR){if(!(id in S.rec))S.set.tomb[id]=now}
+  try{localStorage.setItem(KEY,JSON.stringify(S));SAVEFAIL=false}catch(e){SAVEFAIL=true;$('#warn').hidden=false}
+  const rs=stateStr();if(rs!==lastRecStr){lastRecStr=rs;stamp();cloudPush()}
+}
 window.addEventListener('beforeunload',e=>{if(SAVEFAIL){e.preventDefault();e.returnValue=''}});
 const V={q:'',unv:false,g:'',want:false,sen:'',seas:false,near:null,kayak:false,rode:false,goshu:false};
 const OPEN=new Set();
@@ -1632,11 +1648,29 @@ function renderBar(){
     h+=`<select id="sen" class="sensel"><option value="">♨ 泉質すべて</option>${[...new Set(Object.values(SENSEN))].sort().map(q=>`<option value="${esc(q)}"${V.sen===q?' selected':''}>${esc(q)}</option>`).join('')}</select>`;
   }
   if(t==='sandai')h+=`<button class="chip${S.set.incl?' on':''}" data-f="incl">諸説も含めて数える</button>`;
+  h+=`<button class="chip clear" data-f="clear" hidden>✕ すべて解除</button><span class="fcount" id="fcount"></span>`;
   b.innerHTML=h;
 }
 function renderList(){
   const t=S.set.tab;
   if(t==='pref')renderPref();else if(t==='genre')renderGenre();else if(t==='sandai')renderSandai();else if(t==='kiroku')renderKiroku();else if(t==='trip')renderTrip();else renderProg();
+  const fc=$('#fcount');
+  if(fc){
+    const conds=[];
+    if(V.q)conds.push('検索「'+V.q+'」');
+    if(V.unv)conds.push('未訪問のみ');
+    if(V.want)conds.push('★行きたいのみ');
+    if(V.g&&GENRES[V.g])conds.push(GENRES[V.g].i+GENRES[V.g].n);
+    if(V.sen)conds.push('泉質：'+V.sen);
+    if(V.seas)conds.push('季節のおすすめ');
+    if(V.near)conds.push('近くの県');
+    if(V.kayak)conds.push('カヤック・カヌー');
+    if(V.rode)conds.push('乗った場所');
+    if(V.goshu)conds.push('御朱印');
+    const n=document.querySelectorAll('#app .row').length;
+    fc.textContent=(conds.length?('絞り込み中：'+conds.join('・')+' ／ '):'')+'表示 '+n+' 件';
+    const cb=document.querySelector('#bar .chip.clear');if(cb)cb.hidden=!conds.length;
+  }
   refreshAll();
 }
 function setCnt(c,n,t){
@@ -1712,6 +1746,7 @@ $('#app').addEventListener('input',e=>{
 $('#bar').addEventListener('input',e=>{if(e.target.id==='q'){V.q=e.target.value.trim();renderList()}});
 $('#bar').addEventListener('click',e=>{
   const c=e.target.closest('.chip');if(!c)return;
+  if(c.dataset.f==='clear'){V.q='';V.unv=false;V.want=false;V.g='';V.sen='';V.seas=false;V.near=null;V.kayak=false;V.rode=false;V.goshu=false;renderBar();renderList();return}
   if(c.dataset.g!==undefined){V.g=V.g===c.dataset.g?'':c.dataset.g}
   else if(c.dataset.f==='unv'){V.unv=!V.unv}
   else if(c.dataset.f==='want'){V.want=!V.want}
@@ -1808,8 +1843,8 @@ $('#tsave').onclick=()=>{
   });
   if(!title&&!days.length){alert('タイトルか旅程を入力してください');return}
   const trips=ensureTrips();
-  if(TED==='new'){const nt={id:'trip-'+Date.now().toString(36),title:title||'無題の旅',days};trips.push(nt);OPEN.add('t:'+nt.id)}
-  else{const tr=trips.find(t=>t.id===TED);if(tr){tr.title=title;tr.days=days}}
+  if(TED==='new'){const nt={id:'trip-'+Date.now().toString(36),title:title||'無題の旅',days,u:Date.now()};trips.push(nt);OPEN.add('t:'+nt.id)}
+  else{const tr=trips.find(t=>t.id===TED);if(tr){tr.title=title;tr.days=days;tr.u=Date.now()}}
   save();tdlg.close();renderList();
 };
 
@@ -1881,6 +1916,61 @@ let cPushTimer=null;
 function cloudOn(){return !!(CLOUD.url&&CLOUD.key)}
 function setCst(t){const el=$('#cst');if(el)el.textContent=t}
 function updLsync(){const el=$('#lsync');if(!el)return;if(META.sync){const d=new Date(META.sync);el.textContent='最終同期：'+d.toLocaleDateString('ja-JP')+' '+d.toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})}else el.textContent=''}
+function setSyncUI(state,msg){
+  const t=msg||({ok:'☁ 同期済みです',pending:'☁ 未同期の変更があります',syncing:'☁ 同期中…（保存を確認しています）',fail:'⚠ 同期できていません。通信が戻ると自動で再試行します',off:''}[state]||'');
+  const el=$('#syncst');if(el)el.textContent=t;
+  if(state==='ok'||state==='fail')setCst(t);
+}
+function canon(o){if(Array.isArray(o))return '['+o.map(canon).join(',')+']';if(o&&typeof o==='object')return '{'+Object.keys(o).sort().map(k=>JSON.stringify(k)+':'+canon(o[k])).join(',')+'}';return JSON.stringify(o)}
+function stateHash(rec,set){return canon({r:rec||{},c:(set&&set.custom)||[],t:(set&&set.trips)||[],tb:(set&&set.tomb)||{}})}
+function visitsArr(r){if(!r)return[];if(Array.isArray(r.v)&&r.v.length)return r.v.slice();return r.d?[r.d]:[]}
+function mergeRecs(lRec,cRec,lTomb,cTomb){
+  const tomb={};
+  for(const src of[lTomb||{},cTomb||{}])for(const id in src)tomb[id]=Math.max(tomb[id]||0,src[id]||0);
+  const out={};
+  const ids=new Set([...Object.keys(lRec||{}),...Object.keys(cRec||{})]);
+  for(const id of ids){
+    const L=lRec&&lRec[id],C=cRec&&cRec[id];let r=null;
+    if(L&&C){
+      const lu=L.u||0,cu=C.u||0;
+      if(lu&&cu&&lu!==cu){
+        r=JSON.parse(JSON.stringify(lu>cu?L:C));
+        const vs=[...new Set([...visitsArr(L),...visitsArr(C)])].sort();
+        if(vs.length){r.v=vs;r.d=vs[vs.length-1]}
+      }else{
+        r=JSON.parse(JSON.stringify(L));
+        const vs=[...new Set([...visitsArr(L),...visitsArr(C)])].sort();
+        if(vs.length){r.v=vs;r.d=vs[vs.length-1]}else{delete r.v;delete r.d}
+        if(C.c)r.c=true;
+        if(C.w)r.w=true;
+        if(C.goshuin)r.goshuin=true;
+        if(C.craft){r.craft=r.craft||{};for(const k in C.craft)r.craft[k]=true}
+        if(!r.m&&C.m)r.m=C.m;
+        const u=Math.max(lu,cu);if(u)r.u=u;else delete r.u;
+      }
+    }else{
+      r=JSON.parse(JSON.stringify(L||C));
+    }
+    const tb=tomb[id]||0;
+    if(tb&&(r.u||0)<=tb)continue;
+    if(r)out[id]=r;
+  }
+  return{rec:out,tomb};
+}
+function mergeById(localArr,cloudArr){
+  const m=new Map();
+  for(const x of(cloudArr||[]))if(x&&x.id)m.set(x.id,x);
+  for(const x of(localArr||[]))if(x&&x.id){const y=m.get(x.id);if(!y||(x.u||0)>=(y.u||0))m.set(x.id,x)}
+  return[...m.values()];
+}
+function adoptMerged(mRec,mCustom,mTrips,mTomb){
+  S.rec=mRec;
+  if(!S.set)S.set={incl:false,tab:'pref'};
+  S.set.custom=mCustom;S.set.trips=mTrips;S.set.tomb=mTomb;
+  try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}
+  lastRecStr=stateStr();
+  mergeCustom();
+}
 updLsync();
 function cloudRead(cb){
   const name='tkcb'+Date.now();const sc=document.createElement('script');
@@ -1891,42 +1981,61 @@ function cloudRead(cb){
   sc.src=CLOUD.url+(CLOUD.url.includes('?')?'&':'?')+'key='+encodeURIComponent(CLOUD.key)+'&callback='+name;
   document.body.appendChild(sc);
 }
+let pushRunning=false,pushFailed=false;
+function cloudReadP(){return new Promise(res=>cloudRead(d=>res(d)))}
 function cloudPush(){
   if(!cloudOn())return;
+  pushFailed=false;setSyncUI('pending');
   clearTimeout(cPushTimer);
-  cPushTimer=setTimeout(()=>{
-    setCst('☁ 同期中…');
-    fetch(CLOUD.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:CLOUD.key,ts:META.ts,rec:S.rec,set:S.set})})
-      .then(()=>{META.sync=Date.now();try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}updLsync();setCst('☁ 同期しました（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）')})
-      .catch(()=>setCst('⚠ 同期に失敗しました。次に開いたとき再試行します'));
-  },1200);
+  cPushTimer=setTimeout(runPush,1200);
 }
+async function runPush(){
+  if(pushRunning||!cloudOn())return;
+  pushRunning=true;
+  let okAll=false,attemptHash='';
+  for(let attempt=1;attempt<=3;attempt++){
+    const sentTs=META.ts;
+    const sentRec=JSON.parse(JSON.stringify(S.rec));
+    const sentSet=JSON.parse(JSON.stringify(S.set));
+    const sentHash=stateHash(sentRec,sentSet);
+    attemptHash=sentHash;
+    setSyncUI('syncing');
+    try{await fetch(CLOUD.url,{method:'POST',mode:'no-cors',headers:{'Content-Type':'text/plain'},body:JSON.stringify({key:CLOUD.key,ts:sentTs,rec:sentRec,set:sentSet})})}catch(e){}
+    await new Promise(r=>setTimeout(r,900));
+    const d=await cloudReadP();
+    if(d&&d.ok&&d.ts===sentTs&&stateHash(d.rec,d.set)===sentHash){okAll=true;break}
+    if(stateHash(S.rec,S.set)!==sentHash)break;
+    if(attempt<3)await new Promise(r=>setTimeout(r,1500*attempt));
+  }
+  pushRunning=false;
+  if(okAll){META.sync=Date.now();try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}updLsync()}
+  if(stateHash(S.rec,S.set)!==attemptHash){cloudPush();return}
+  if(okAll){pushFailed=false;setSyncUI('ok','☁ 同期しました（'+new Date().toLocaleTimeString('ja-JP',{hour:'2-digit',minute:'2-digit'})+'）')}
+  else{pushFailed=true;setSyncUI('fail');setCst('⚠ 同期に失敗しました。通信が戻ると自動で再試行します')}
+}
+window.addEventListener('online',()=>{if(!cloudOn())return;if(pushFailed)cloudPush();else cloudSync()});
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&pushFailed)cloudPush()});
 function cloudSync(){
   if(!cloudOn())return;
-  setCst('☁ 読み込み中…');
+  setSyncUI('syncing','☁ 読み込み中…');
   cloudRead(d=>{
-    if(!d||!d.ok){setCst('⚠ クラウドに接続できませんでした');return}
-    if(!META.synced){
-      // この端末・表示方法では初めての同期：記録の件数が多い方を正とし、少ない側では上書きしない
-      const sN=Object.keys(d.rec||{}).length,lN=Object.keys(S.rec).length;
-      if(d.ts>0&&sN>=lN){
-        S={rec:d.rec||{},set:Object.assign({incl:false,tab:'pref'},d.set||{})};
-        lastRecStr=stateStr();META.ts=d.ts;META.synced=true;
-        try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}
-        mergeCustom();renderList();setCst('☁ クラウドから読み込みました');
-      }else{
-        META.synced=true;try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}
-        cloudPush();
-      }
-      return;
+    if(!d||!d.ok){setSyncUI('fail','⚠ クラウドに接続できませんでした');setCst('⚠ クラウドに接続できませんでした');return}
+    const cRec=d.rec||{},cSet=d.set||{};
+    const m=mergeRecs(S.rec,cRec,S.set&&S.set.tomb,cSet.tomb);
+    const mCustom=mergeById(S.set&&S.set.custom,cSet.custom);
+    const mTrips=mergeById(S.set&&S.set.trips,cSet.trips);
+    const mergedHash=stateHash(m.rec,{custom:mCustom,trips:mTrips,tomb:m.tomb});
+    const cloudHash=stateHash(cRec,cSet);
+    const localHash=stateHash(S.rec,S.set);
+    if(mergedHash!==localHash){adoptMerged(m.rec,mCustom,mTrips,m.tomb);renderList()}
+    META.synced=true;try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}
+    if(mergedHash!==cloudHash){
+      stamp();cloudPush();
+    }else{
+      if((d.ts||0)>(META.ts||0)){META.ts=d.ts;try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}}
+      META.sync=Date.now();try{localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}
+      updLsync();setSyncUI('ok');setCst('☁ 同期済みです');
     }
-    if(d.ts>META.ts){
-      S={rec:d.rec||{},set:Object.assign({incl:false,tab:'pref'},d.set||{})};
-      lastRecStr=stateStr();META.ts=d.ts;
-      try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(METAKEY,JSON.stringify(META))}catch(e){}
-      mergeCustom();renderList();setCst('☁ クラウドから読み込みました');
-    }else if(META.ts>d.ts){cloudPush()}
-    else setCst('☁ 同期済みです');
   });
 }
 function prepDlg(){$('#curl').value=CLOUD.url;$('#ckey').value=CLOUD.key;renderCustomList();if(cloudOn())setCst('☁ 同期は有効です')}
@@ -1942,8 +2051,11 @@ $('#csave').onclick=()=>{
 setTab(['pref','genre','sandai','kiroku','trip','prog'].includes(S.set.tab)?S.set.tab:'pref');
 cloudSync();
 
+// ---------- オフライン対応（Service Worker） ----------
+if('serviceWorker' in navigator&&navigator.serviceWorker){window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}})}
+
 // ---------- 版チェック（新しい版が出たら自動で読み直す） ----------
-const APPVER='20261203-trip1';
+const APPVER='20261207-sync1';
 (async()=>{try{const t=await(await fetch('version.txt',{cache:'no-store'})).text();const v=t.trim();if(v&&v!==APPVER&&sessionStorage.getItem('tabiroku.vc')!==v){sessionStorage.setItem('tabiroku.vc',v);location.reload()}}catch(e){}})();
 </script>
 </body>
