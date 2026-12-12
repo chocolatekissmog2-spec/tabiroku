@@ -1413,7 +1413,7 @@ function mergeCustom(){
   const prefs=new Set(REGIONS.flatMap(r=>r[1]));
   ((S.set&&S.set.custom)||[]).forEach(c=>{
     if(!c||!c.id||SP[c.id]||!prefs.has(c.pref)||!c.name)return;
-    const s={id:c.id,pref:c.pref,g:GENRES[c.g]?c.g:'s',name:String(c.name),sandai:[],custom:true};
+    const s={id:c.id,pref:c.pref,g:GENRES[c.g]?c.g:'s',name:String(c.name),sandai:[],custom:true,sen:c.sen||''};
     SP[s.id]=s;(BYPREF[s.pref]=BYPREF[s.pref]||[]).push(s);
   });
 }
@@ -1478,7 +1478,7 @@ function rowHTML(sp,ctx,dis){
   }else{
     tags=(dis?'<span class="tag dis">諸説あり</span>':'')+`<span class="tag pl">${g.i}${g.n}</span>`;
   }
-  if(SENSEN[sp.id])tags+=`<span class="tag pl">♨ ${esc(SENSEN[sp.id])}</span>`;
+  const sen=SENSEN[sp.id]||sp.sen;if(sen)tags+=`<span class="tag pl">♨ ${esc(sen)}</span>`;
   if(sp.k)tags+='<span class="tag pl">🛶 カヤック・カヌー</span>';
   const q=encodeURIComponent(sp.name.replace(/（.*?）/g,'')+' '+sp.pref);
   const open=OPEN.has('m:'+sp.id);
@@ -2055,7 +2055,7 @@ cloudSync();
 if('serviceWorker' in navigator&&navigator.serviceWorker){window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}})}
 
 // ---------- 版チェック（新しい版が出たら自動で読み直す） ----------
-const APPVER='20261207-sync1';
+const APPVER='20261212-sen1';
 (async()=>{try{const t=await(await fetch('version.txt',{cache:'no-store'})).text();const v=t.trim();if(v&&v!==APPVER&&sessionStorage.getItem('tabiroku.vc')!==v){sessionStorage.setItem('tabiroku.vc',v);location.reload()}}catch(e){}})();
 </script>
 </body>
