@@ -1786,7 +1786,13 @@ function fmtDay(d){
   return (+p[1])+'/'+(+p[2])+'（'+'日月火水木金土'[dt.getDay()]+'）';
 }
 function renderTrip(){
-  const trips=ensureTrips();
+  const now=new Date(),today=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');
+  const trips=ensureTrips().slice().sort((a,b)=>{
+    const da=(a.days||[]).map(x=>x.d).filter(Boolean).sort(),db=(b.days||[]).map(x=>x.d).filter(Boolean).sort();
+    const actA=da.includes(today)?0:1,actB=db.includes(today)?0:1;
+    if(actA!==actB)return actA-actB;
+    return (da[0]||'9999-99-99').localeCompare(db[0]||'9999-99-99');
+  });
   let h=XBAR+'<button class="btn pri" data-tact="add" style="margin:0 0 10px">＋ 旅程を追加</button>';
   if(!trips.length)h+='<p class="empty">旅程はまだ登録されていません</p>';
   for(const tr of trips){
@@ -2055,7 +2061,7 @@ cloudSync();
 if('serviceWorker' in navigator&&navigator.serviceWorker){window.addEventListener('load',()=>{try{navigator.serviceWorker.register('sw.js').catch(()=>{})}catch(e){}})}
 
 // ---------- 版チェック（新しい版が出たら自動で読み直す） ----------
-const APPVER='20261212-sen1';
+const APPVER='20261213-sort1';
 (async()=>{try{const t=await(await fetch('version.txt',{cache:'no-store'})).text();const v=t.trim();if(v&&v!==APPVER&&sessionStorage.getItem('tabiroku.vc')!==v){sessionStorage.setItem('tabiroku.vc',v);location.reload()}}catch(e){}})();
 </script>
 </body>
